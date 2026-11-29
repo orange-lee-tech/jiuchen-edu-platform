@@ -1,23 +1,28 @@
-# CURRENT — 九辰教育当前工程状态（2026-11-26）
+# CURRENT — 九辰教育当前工程状态（2026-11-27）
 
-> **当前唯一状态入口。** 具体证据、固定 SHA、CI、真实备份迁移演练和生产发布门槛见 [2026-11-26 API 发布准备与备份演练状态](STATUS-2026-11-26-api-release-preparation.md)。
+> **当前唯一状态入口。** 2026-11-26 及之前的证据见 [API 发布准备与备份演练状态](STATUS-2026-11-26-api-release-preparation.md)。
 >
-> **GitHub：** `orange-lee-tech/jiuchen-edu-platform`；当前分支 `codex/ux-consolidation-20261116`；PR [#16](https://github.com/orange-lee-tech/jiuchen-edu-platform/pull/16) OPEN；分支后续提交为交接文档专用更新；应用代码候选 `01864846a2f0e000555abde27cf50001535491d5`。最新分支 SHA 以 PR 实时页面为准。尚未合并 main、未部署 ECS。
+> **GitHub：** `orange-lee-tech/jiuchen-edu-platform`；`main` 已快进推送到 `67815dd6dbe825faa4f736fad7a964229e676900`（2026-11-27，零冲突）。旧分支 `codex/ux-consolidation-20261116`（tip `a1c7f4f`）已三重备份：分支 `backup/codex-ux-consolidation-20261116-20261127`、tag `archive/2026-11-27/codex-ux-consolidation-20261116`、bundle `_backups/codex-ux-consolidation-20261116-a1c7f4f.bundle`。
 >
-> **生产 API：** 最后有明确发布回执的 SHA 为 `cfb0f85c39b44b8a8a2726c26108e465da6f9a45`（2026-11-08）。2026-11-26 尚无新的 ECS 只读回执；切流前必须重读现场 current/previous/approved-release。
+> **生产 API：** 2026-11-27 已通过 `/usr/local/sbin/jiuchen-promote` 切流。`current=67815dd6dbe825faa4f736fad7a964229e676900`，`previous=ef59cfb6dbe825faa4f736fad7a964229e676900`，备份 release `cfb0f85c39b44b8a8a2726c26108e465da6f9a45`。`jiuchen-api.service` active，内网 `/health/live`、`/health`（database ok）与公网 HTTPS 均为 200。新路由 `/me/classroom/schedule-imports/manual` 返回 401（旧版本为 404），确认新代码在跑。
 >
-> **CI：** 代码候选 `01864846` 的 run [45771861494](https://github.com/orange-lee-tech/jiuchen-edu-platform/actions/runs/45771861494) FAILURE，API 367/368 测试通过，1 项身份解绑测试失败；当前 PR 分支最新已完成 CI run [45778331694](https://github.com/orange-lee-tech/jiuchen-edu-platform/actions/runs/45778331694) 中，小程序检查及 174 项导航/真实数据/导出回归通过；管理端 `npm install` 被取消，API 与 MySQL 门禁未执行，日志未给出取消根因。此前 run [45777130602](https://github.com/orange-lee-tech/jiuchen-edu-platform/actions/runs/45777130602) 在 Docker Hub 拉取 MySQL 镜像时网络超时。完整绿色 run [45758876276](https://github.com/orange-lee-tech/jiuchen-edu-platform/actions/runs/45758876276) 对应旧 SHA `b2c7ea99251f8c829f1159d90c09b93ca01dd966`，不得覆盖当前失败。
+> **测试：** API 全量 368/368 PASS（本机、ECS 构建后各一次）；admin typecheck + 2/2；小程序 typecheck + 27 页分享覆盖 3/3；tools/testing 回归 8/8。修复提交 `67815dd` 只改 `services/api/src/services/identity-roles.test.ts` 一处 mock（+1 行）。
 >
-> **备份：** 2026-11-26 已使用真实备份目录 `20261121-050720-63f7e5` 完成隔离 personal-workspace migration 演练，56 表前后不变、重复执行 PASS、关键业务行摘要不变、无生产写入。演练范围是数据库组件，不代表七组件全部完成恢复验收。
+> **生产 DDL：** `npm run db:upgrade:personal-workspace` 连跑两次均 `PERSONAL_WORKSPACE_UPGRADE_PASS`；`user_profiles` 新增 `current_stage/current_stage_mode`，`student_plans.owner_user_id` 新增（复合索引 3 列 + 外键），`student_plans.student_id` 改为可空，`schedule_imports.source_type` 扩为含 `manual`；表总数 56 不变，8 张关键表行数前后一致。
 >
-> **生产边界：** 当前未执行生产 DDL、API 切流、微信体验版上传、提审或正式发布。不得把备份 PASS、CI 旧 SHA PASS 或本地代码完成写成生产/真机 PASS。
+> **AI 评估：** 生效配置来自管理端密钥库而非 env —— `assessment_key_head` 已初始化，active 对象为 `deepseek / deepseek-v4-pro`（env 中 `qianwen-maas / qwen3.8-flash` 仅作兜底）。2026-11-27 两次失败为 122s 超时与 130s 输出不合规；已设 `ASSESSMENT_AI_TIMEOUT_MS=240000`（env，root:root 600，备份 `production.env.bak-2026-11-27-1444`），重启后一次评估 `succeeded / 83s`。该值不在仓库默认值中（`.env.example` 仍为 120000），新机器部署需补。
+>
+> **备份：** 2026-11-26 已用真实备份 `20261121-050720-63f7e5` 完成隔离 personal-workspace 演练；仅覆盖数据库组件，不代表七组件恢复验收。
+>
+> **存储迁移（阶段一，已完成代码级）：** 课表/评估材料上传由 CloudBase 存储切换为阿里云 OSS `jiuchen-edu-prod-files`（cn-hangzhou，私有，AES-256）。fileID 由 `cloud://` 改为 `oss://<bucket>/<key>`，新旧不兼容，体验版需重传。API 新增 `POST /me/uploads/policy` 下发 PostObject 直传签名；`/health/config` 增加 `ossConfigured`。真实桶探针已验证签名 GET、直传、内网下载、删除全链路。剩余：ECS `/etc/jiuchen-api/production.env` 补 `OSS_*` 五项、微信 uploadFile 域名已加、体验版重传。OCR 仍走腾讯云，阶段二再换 DocumentMind。
+>
+> **生产边界：** 小程序体验版上传、提审与正式发布**未执行**；真机验收 PENDING。不得把 CI 绿、本机测试或 API 切流写成真机通过。
 
 ## 当前唯一下一步
 
-1. 修复应用代码候选 `01864846` 的 API 身份解绑失败测试；代码变更后对 PR 最新 HEAD 运行完整 CI，确认管理端、API 与 MySQL 门禁全部完成。
-2. 对 ECS 做新鲜只读预检，核实实际 active/previous 与服务健康。
-3. 更新旧候选专用打包/ staging 脚本，生成精确候选归档与哈希。
-4. 完成 staging、迁移差异复核与独立审批后，才进入生产切流。
+1. ECS `/etc/jiuchen-api/production.env` 补 `OSS_REGION/OSS_BUCKET/OSS_ACCESS_KEY_ID/OSS_ACCESS_KEY_SECRET/OSS_PUBLIC_BASE_URL`，随后随下一次发布生效。
+2. 微信开发者工具上传体验版 0.0.20（`apps/miniprogram`），扫码完成真机验收：四 Tab 导航、AI 评估、原生分享（必须体验版，开发版预览禁用转发）、周课表修复、个人工作台（账号/正式学员规划合并、解绑快照）、课程事实/成长档案权限边界，以及**课表导入与评估材料导入（本轮存储迁移重点）**。
+3. 真机验收通过后，再单独安排备份演练；已知残余风险是 `invalid_schema`（模型偶发输出不合规），复现时用 `npm run assessment:smoke:live` 取证。
 
 ---
 
