@@ -3,8 +3,13 @@ import {
   createHmac,
 } from 'node:crypto'
 import { inflateRawSync } from 'node:zlib'
-import tcb from '@cloudbase/node-sdk'
 import type { AppEnv } from '../config/env.js'
+import {
+  deleteOssObject,
+  parseOssFileId,
+  readOssConfig,
+  signOssGetUrl,
+} from './oss-storage.js'
 
 const TENCENT_OCR_HOST = 'ocr.tencentcloudapi.com'
 const TENCENT_OCR_SERVICE = 'ocr'
@@ -33,24 +38,6 @@ export interface MaterialDocumentExtractor {
   readonly configured: boolean
   extract(input: MaterialExtractRequest): Promise<MaterialExtractResult>
   cleanup(fileID: string): Promise<void>
-}
-
-function createCloudBaseApp(env: AppEnv) {
-  const credentials =
-    env.TENCENTCLOUD_SECRETID && env.TENCENTCLOUD_SECRETKEY
-      ? {
-          secretId: env.TENCENTCLOUD_SECRETID,
-          secretKey: env.TENCENTCLOUD_SECRETKEY,
-        }
-      : env.CLOUDBASE_APIKEY
-        ? { accessKey: env.CLOUDBASE_APIKEY }
-        : {}
-
-  return tcb.init({
-    env: env.CLOUDBASE_ENV_ID ?? tcb.SYMBOL_CURRENT_ENV,
-    ...credentials,
-    timeout: 60_000,
-  })
 }
 
 function sha256Hex(value: string) {
@@ -399,29 +386,20 @@ async function temporaryFileUrl(
   env: AppEnv,
   fileID: string,
 ) {
-  const app = createCloudBaseApp(env)
-  const result = await app.getTempFileURL({
-    fileList: [{ fileID, maxAge: 600 }],
-  })
-
-  const record = result as {
-    fileList?: Array<{
-      code?: string
-      tempFileURL?: string
-    }>
-  }
-  const item = record.fileList?.[0]
-  if (!item?.tempFileURL || (item.code && item.code !== 'SUCCESS')) {
+  const config = readOssConfig(env)
+  if (!config) throw new Error('material_document_parser_not_configured')
+  const parsed = parseOssFileId(fileID)
+  if (!parsed || parsed.bucket !== config.bucket) {
     throw new Error('material_document_temp_url_failed')
   }
-  return item.tempFileURL
+  return signOssGetUrl(config, parsed.key, 600)
 }
 
 export function createTencentMaterialDocumentExtractor(
   env: AppEnv,
 ): MaterialDocumentExtractor {
   const configured = Boolean(
-    env.CLOUDBASE_ENV_ID &&
+    readOssConfig(env) &&
       env.TENCENTCLOUD_SECRETID &&
       env.TENCENTCLOUD_SECRETKEY,
   )
@@ -457,10 +435,12 @@ export function createTencentMaterialDocumentExtractor(
     },
 
     async cleanup(fileID) {
-      const app = createCloudBaseApp(env)
-      const result = await app.deleteFile({ fileList: [fileID] })
-      const item = result.fileList?.[0]
-      if (item?.code && item.code !== 'SUCCESS') {
+      const config = readOssConfig(env)
+      const parsed = parseOssFileId(fileID)
+      if (!config || !parsed || parsed.bucket !== config.bucket) return
+      try {
+        await deleteOssObject(config, parsed.key)
+      } catch {
         throw new Error('material_document_source_cleanup_failed')
       }
     },

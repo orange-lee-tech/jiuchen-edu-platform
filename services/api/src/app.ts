@@ -29,6 +29,7 @@ import { registerCommercialRoutes } from './routes/commercial.js'
 import { registerAdminControlRoutes } from './routes/admin-controls.js'
 import { registerAssessmentKeyObjectRoutes } from './routes/assessment-key-objects.js'
 import { registerCreditPlanRoutes } from './routes/credit-plans.js'
+import { registerUploadRoutes } from './routes/uploads.js'
 import {
   createCustomerServiceAIProvider,
   createScheduleAIProvider,
@@ -42,6 +43,7 @@ import { loadCommercialConfig } from './services/live-commercial-config.js'
 import { createWechatPayGatewayFromEnv } from './services/wechat-pay.js'
 import { virtualPaymentOperationalConfig } from './services/wechat-virtual-payment.js'
 import { createVirtualPaymentRecovery } from './services/virtual-payment-reconciliation.js'
+import { isOssConfigured } from './services/oss-storage.js'
 
 const API_RELEASE = '0.3.0-experience'
 
@@ -108,6 +110,7 @@ export function buildApp(env: AppEnv) {
       officialAccountConfigured: Boolean(env.WECHAT_OA_APP_ID && env.WECHAT_OA_APP_SECRET),
       cloudbaseCamConfigured,
       cloudbaseExternalConfigured,
+      ossConfigured: isOssConfigured(env),
       assessmentAiConfigured: assessmentRuntime.provider.isConfigured(),
       assessmentBackgroundExecution: database.configured,
       assessmentMaterialImportConfigured: assessmentImport.configured,
@@ -264,6 +267,7 @@ export function buildApp(env: AppEnv) {
   registerAdminControlRoutes(app, database, env, assessmentVault.refresh)
   registerAssessmentKeyObjectRoutes(app, database, env, assessmentVault.refresh)
   registerCreditPlanRoutes(app, database, env)
+  registerUploadRoutes(app, database, env)
   registerAdminRoutes(app, database, env)
 
   app.addHook('onReady', async () => {

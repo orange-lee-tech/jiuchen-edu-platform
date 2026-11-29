@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict'
+﻿import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { AppEnv } from '../config/env.js'
 import type { JsonModelProvider } from './ai-provider.js'
@@ -83,18 +83,18 @@ test('assessment material import accepts intended document and image formats onl
   assert.equal(isSupportedAssessmentImportFileName('resume.pdf', 'image'), false)
 })
 
-test('assessment material import only accepts the current user CloudBase namespace', () => {
+test('assessment material import only accepts the current user OSS namespace', () => {
   const userId = 'user-1'
   assert.equal(
     isOwnedAssessmentImportFile(
-      'cloud://env.bucket/assessment-imports/user-1/123-resume.pdf',
+      'oss://bucket/assessment-imports/user-1/123-resume.pdf',
       userId,
     ),
     true,
   )
   assert.equal(
     isOwnedAssessmentImportFile(
-      'cloud://env.bucket/assessment-imports/user-2/123-resume.pdf',
+      'oss://bucket/assessment-imports/user-2/123-resume.pdf',
       userId,
     ),
     false,
@@ -113,7 +113,7 @@ test('assessment material import structures extracted text and preserves extract
   )
 
   const result = await service.parse({
-    fileID: 'cloud://env.bucket/assessment-imports/user-1/123-resume.pdf',
+    fileID: 'oss://bucket/assessment-imports/user-1/123-resume.pdf',
     fileName: 'resume.pdf',
     sourceType: 'document',
     userId: 'user-1',
@@ -145,7 +145,7 @@ test('assessment material import retries one schema-invalid structure result', a
     retryProvider,
   )
   const result = await service.parse({
-    fileID: 'cloud://env.bucket/assessment-imports/user-1/123-resume.docx',
+    fileID: 'oss://bucket/assessment-imports/user-1/123-resume.docx',
     fileName: 'resume.docx',
     sourceType: 'document',
     userId: 'user-1',
@@ -178,7 +178,7 @@ test('assessment material import rejects non-owned files before extraction', asy
 
   await assert.rejects(
     service.parse({
-      fileID: 'cloud://env.bucket/assessment-imports/other/123-resume.pdf',
+      fileID: 'oss://bucket/assessment-imports/other/123-resume.pdf',
       fileName: 'resume.pdf',
       sourceType: 'document',
       userId: 'user-1',

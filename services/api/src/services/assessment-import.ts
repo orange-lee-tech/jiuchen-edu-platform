@@ -9,6 +9,7 @@ import {
   createTencentMaterialDocumentExtractor,
   type MaterialDocumentExtractor,
 } from './material-document-extractor.js'
+import { parseOssFileId, safePathSegment } from './oss-storage.js'
 
 export type AssessmentImportSourceType = 'document' | 'image'
 
@@ -251,15 +252,11 @@ const assessmentImportJsonSchema: Record<string, unknown> = {
   ],
 }
 
-function safeCloudPathSegment(value: string) {
-  return value.replace(/[^0-9A-Za-z._-]/g, '_')
-}
-
 export function isOwnedAssessmentImportFile(fileID: string, userId: string) {
-  if (!fileID.startsWith('cloud://')) return false
-  const expected =
-    '/assessment-imports/' + safeCloudPathSegment(userId) + '/'
-  return fileID.includes(expected)
+  const parsed = parseOssFileId(fileID)
+  if (!parsed) return false
+  const expected = 'assessment-imports/' + safePathSegment(userId) + '/'
+  return parsed.key.startsWith(expected) && parsed.key.length > expected.length
 }
 
 export function isSupportedAssessmentImportFileName(

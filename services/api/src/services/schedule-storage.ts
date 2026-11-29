@@ -1,9 +1,14 @@
-import tcb from '@cloudbase/node-sdk'
 import type { AppEnv } from '../config/env.js'
 import {
   maxScheduleUploadBytes,
   type ParsedSchedule,
 } from './schedule-parser.js'
+import {
+  deleteOssObject,
+  downloadOssObject,
+  parseOssFileId,
+  readOssConfig,
+} from './oss-storage.js'
 
 export interface ScheduleStorageProvider {
   download(
@@ -13,59 +18,54 @@ export interface ScheduleStorageProvider {
   delete(fileID: string): Promise<void>
 }
 
-function createCloudBaseApp(env: AppEnv) {
-  const credentials =
-    env.TENCENTCLOUD_SECRETID && env.TENCENTCLOUD_SECRETKEY
-      ? {
-          secretId: env.TENCENTCLOUD_SECRETID,
-          secretKey: env.TENCENTCLOUD_SECRETKEY,
-        }
-      : env.CLOUDBASE_APIKEY
-        ? { accessKey: env.CLOUDBASE_APIKEY }
-        : {}
-
-  return tcb.init({
-    env: env.CLOUDBASE_ENV_ID ?? tcb.SYMBOL_CURRENT_ENV,
-    ...credentials,
-    timeout: 60_000,
-  })
+function parseOwnedFileId(env: AppEnv, fileID: string) {
+  const config = readOssConfig(env)
+  if (!config) throw new Error('schedule_storage_not_configured')
+  const parsed = parseOssFileId(fileID)
+  if (!parsed || parsed.bucket !== config.bucket) {
+    throw new Error('schedule_file_download_failed')
+  }
+  return { config, key: parsed.key }
 }
 
-export class CloudBaseScheduleStorageProvider
-  implements ScheduleStorageProvider
-{
+export class OssScheduleStorageProvider implements ScheduleStorageProvider {
   constructor(private readonly env: AppEnv) {}
 
   async download(
     fileID: string,
     sourceType: ParsedSchedule['sourceType'],
   ) {
-    const app = createCloudBaseApp(this.env)
-    const result = await app.downloadFile({ fileID })
-    if (!result.fileContent) throw new Error('schedule_file_download_failed')
+    const { config, key } = parseOwnedFileId(this.env, fileID)
+    const limit = maxScheduleUploadBytes(sourceType)
+    const tooLargeError =
+      sourceType === 'image'
+        ? 'schedule_image_too_large'
+        : 'schedule_spreadsheet_too_large'
 
-    const buffer = Buffer.from(result.fileContent)
-    if (buffer.byteLength > maxScheduleUploadBytes(sourceType)) {
-      throw new Error(
-        sourceType === 'image'
-          ? 'schedule_image_too_large'
-          : 'schedule_spreadsheet_too_large',
-      )
+    let buffer: Buffer
+    try {
+      buffer = await downloadOssObject(config, key, limit)
+    } catch (error) {
+      if (error instanceof Error && error.message === 'oss_object_too_large') {
+        throw new Error(tooLargeError)
+      }
+      throw new Error('schedule_file_download_failed')
     }
 
+    if (buffer.byteLength > limit) throw new Error(tooLargeError)
     return buffer
   }
 
   async delete(fileID: string) {
-    const app = createCloudBaseApp(this.env)
-    const result = await app.deleteFile({ fileList: [fileID] })
-    const item = result.fileList?.[0]
-    if (item?.code && item.code !== 'SUCCESS') {
+    const { config, key } = parseOwnedFileId(this.env, fileID)
+    try {
+      await deleteOssObject(config, key)
+    } catch {
       throw new Error('schedule_file_cleanup_failed')
     }
   }
 }
 
 export function createScheduleStorageProvider(env: AppEnv) {
-  return new CloudBaseScheduleStorageProvider(env)
+  return new OssScheduleStorageProvider(env)
 }

@@ -1,4 +1,4 @@
-import { enableNativeShare, disableNativeShare, friendShare, timelineShare } from '../../utils/native-share'
+﻿import { enableNativeShare, disableNativeShare, friendShare, timelineShare } from '../../utils/native-share'
 import {
   createScheduleImport,
   createManualScheduleImport,
@@ -16,7 +16,7 @@ import {
 } from '../../utils/request'
 import { getSavedAuthResult } from '../../utils/auth'
 import { courseAssociationOptions, emptyFactDraft, factDraftFrom, factDraftError, GRADE_OPTIONS, sameCourseContext, saveCourseSteps } from './course-editor'
-import { uploadAuthenticatedCloudFile } from '../../utils/cloud-upload'
+import { uploadAuthenticatedFile } from '../../utils/cloud-upload'
 import { authorizePage, loginFor } from '../../utils/navigation'
 import { currentWeekFromStart, weekMatches } from '../../utils/schedule-view'
 
@@ -412,7 +412,7 @@ Page({
         factStageCode: '', associationOptions: [],
       })
 
-      const fileID = await uploadAuthenticatedCloudFile({ namespace: 'schedule-imports', filePath, fileName })
+      const fileID = await uploadAuthenticatedFile({ namespace: 'schedule-imports', filePath, fileName })
       if (generation !== this.importGeneration || owner !== (getSavedAuthResult()?.user.id || '')) return
       const result = await createScheduleImport({ fileID, fileName, sourceType, stageCode: selectedStage })
       if (generation !== this.importGeneration || owner !== (getSavedAuthResult()?.user.id || '')) return

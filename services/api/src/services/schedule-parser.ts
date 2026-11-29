@@ -2,6 +2,7 @@ import * as XLSX from 'xlsx'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { JsonModelProvider } from './ai-provider.js'
+import { parseOssFileId, safePathSegment } from './oss-storage.js'
 
 export type ParsedScheduleCourse = {
   courseKey?: string
@@ -243,14 +244,11 @@ export function isSupportedScheduleFileName(
   return ['.xlsx', '.xls', '.csv'].some((ext) => lower.endsWith(ext))
 }
 
-function safeCloudPathSegment(value: string) {
-  return value.replace(/[^0-9A-Za-z._-]/g, '_')
-}
-
 export function isOwnedScheduleImportFile(fileID: string, userId: string) {
-  if (!fileID.startsWith('cloud://')) return false
-  const expected = '/schedule-imports/' + safeCloudPathSegment(userId) + '/'
-  return fileID.includes(expected)
+  const parsed = parseOssFileId(fileID)
+  if (!parsed) return false
+  const expected = 'schedule-imports/' + safePathSegment(userId) + '/'
+  return parsed.key.startsWith(expected) && parsed.key.length > expected.length
 }
 
 type DayColumnGroup = {

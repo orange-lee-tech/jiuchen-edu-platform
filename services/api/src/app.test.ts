@@ -82,6 +82,7 @@ test('GET /health/config exposes only configuration presence', async () => {
       officialAccountConfigured: false,
       cloudbaseCamConfigured: false,
       cloudbaseExternalConfigured: false,
+      ossConfigured: false,
       assessmentAiConfigured: false,
       assessmentBackgroundExecution: false,
       assessmentMaterialImportConfigured: false,

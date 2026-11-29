@@ -1,4 +1,4 @@
-import { enableNativeShare, disableNativeShare, friendShare, timelineShare } from '../../utils/native-share'
+﻿import { enableNativeShare, disableNativeShare, friendShare, timelineShare } from '../../utils/native-share'
 import { getSavedAuthResult } from '../../utils/auth'
 import { authorizePage, loginFor, safeBack } from '../../utils/navigation'
 import {
@@ -19,7 +19,7 @@ import {
   type AssessmentResearchExperience,
   type AssessmentTarget,
 } from '../../utils/request'
-import { uploadAuthenticatedCloudFile } from '../../utils/cloud-upload'
+import { uploadAuthenticatedFile } from '../../utils/cloud-upload'
 import { filterAssessmentSchools } from '../../utils/assessment-school-names'
 
 const RESEARCH_TIERS = [
@@ -485,7 +485,7 @@ Page({
     try {
       this.setData({ importing: true })
       wx.showLoading({ title: '正在识别材料' })
-      const fileID = await uploadAuthenticatedCloudFile({
+      const fileID = await uploadAuthenticatedFile({
         namespace: 'assessment-imports',
         filePath,
         fileName,

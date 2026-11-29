@@ -48,14 +48,21 @@ test('parseSpreadsheetSchedule rejects oversized input before parsing', () => {
 test('schedule import ownership is scoped to the authenticated user path', () => {
   assert.equal(
     isOwnedScheduleImportFile(
-      'cloud://env.bucket/schedule-imports/user-123/123-schedule.xlsx',
+      'oss://bucket/schedule-imports/user-123/123-schedule.xlsx',
       'user-123',
     ),
     true,
   )
   assert.equal(
     isOwnedScheduleImportFile(
-      'cloud://env.bucket/schedule-imports/other-user/123-schedule.xlsx',
+      'oss://bucket/schedule-imports/other-user/123-schedule.xlsx',
+      'user-123',
+    ),
+    false,
+  )
+  assert.equal(
+    isOwnedScheduleImportFile(
+      'cloud://env.bucket/schedule-imports/user-123/123-schedule.xlsx',
       'user-123',
     ),
     false,
