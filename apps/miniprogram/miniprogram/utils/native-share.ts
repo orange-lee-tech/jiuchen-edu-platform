@@ -1,5 +1,5 @@
 const TITLE = '九辰保研｜让保研规划更清晰'
-const IMAGE = '/assets/jiuchen-visual-v1/banners/today-campus-hero.png'
+const IMAGE = '/assets/jiuchen-visual-v1/share/share-cover.jpg'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const SCHOOL_ID = /^[a-zA-Z0-9_-]{1,80}$/
 const PRODUCT_KEY = /^[^/?#\x00-\x1f]{1,160}$/

@@ -13,7 +13,7 @@ const routes = [...app.pages, ...app.subpackages.flatMap(pkg => pkg.pages.map(pa
 
 test('all 27 registered pages have one pair of share callbacks and lifecycle-safe native menu', () => {
   assert.equal(routes.length, 27)
-  assert.ok(existsSync(path.join(root, 'assets/jiuchen-visual-v1/banners/today-campus-hero.png')))
+  assert.ok(existsSync(path.join(root, 'assets/jiuchen-visual-v1/share/share-cover.jpg')))
   for (const route of routes) {
     const source = readFileSync(path.join(root, `${route}.ts`), 'utf8')
     for (const name of ['onShareAppMessage', 'onShareTimeline', 'onShow', 'onHide', 'onUnload']) {
@@ -29,7 +29,7 @@ test('all 27 registered pages have one pair of share callbacks and lifecycle-saf
   for (const route of ['pages/index/index', 'pages/brand/brand']) {
     const source = readFileSync(path.join(root, `${route}.ts`), 'utf8')
     assert.match(source, /关于九辰教育|九辰保研｜让保研规划更清晰/)
-    assert.match(source, /imageUrl: '\/assets\/jiuchen-visual-v1\/banners\/today-campus-hero.png'/)
+    assert.match(source, /imageUrl: '\/assets\/jiuchen-visual-v1\/share\/share-cover.jpg'/)
   }
 })
 
