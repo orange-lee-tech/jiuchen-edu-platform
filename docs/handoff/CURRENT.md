@@ -1,6 +1,8 @@
-# CURRENT — 九辰教育当前工程状态（2026-11-27）
+# CURRENT — 九辰教育当前工程状态（2026-11-30）
 
 > **当前唯一状态入口。** 2026-11-26 及之前的证据见 [API 发布准备与备份演练状态](STATUS-2026-11-26-api-release-preparation.md)。
+>
+> **生产 API（2026-11-30 更新）：** 已通过 `jiuchen-promote` 切到 `eef3c39104370ba60f0e2109afedac3a505207f5`，`previous=67815dd6dbe825faa4f736fad7a964229e676900`。本次为存储与 OCR 迁移，**无 DDL**。切后 `jiuchen-api.service` active，内网 `172.25.80.203:3100` 的 `/health/live`、`/health`、`/health/config` 均 200，`ossConfigured=true`、`assessmentMaterialImportConfigured=true`，日志零错误。发布清单见 [RUNBOOK-2026-11-30](RUNBOOK-2026-11-30-oss-docmind-release.md)。回调点：目录权限必须 755/644（root shell umask 0027 会解出 750，导致服务用户读不到）。真机验收 PENDING。
 >
 > **GitHub：** `orange-lee-tech/jiuchen-edu-platform`；`main` 已快进推送到 `67815dd6dbe825faa4f736fad7a964229e676900`（2026-11-27，零冲突）。旧分支 `codex/ux-consolidation-20261116`（tip `a1c7f4f`）已三重备份：分支 `backup/codex-ux-consolidation-20261116-20261127`、tag `archive/2026-11-27/codex-ux-consolidation-20261116`、bundle `_backups/codex-ux-consolidation-20261116-a1c7f4f.bundle`。
 >
