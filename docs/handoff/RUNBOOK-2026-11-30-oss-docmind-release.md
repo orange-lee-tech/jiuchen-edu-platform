@@ -78,6 +78,10 @@ npm test 2>&1 | tail -n 12
 然后收紧属主与权限（promote 会强校验）：
 
 ```bash
+# 必须同时做 chmod：root shell 的 umask 通常是 027，
+# tar 解压会得到 750/640，服务用户 jiuchen-api 将无法读取。
+# 现网历史基线为 目录 755 / 文件 644 / root:root，此处按基线还原。
+chmod -R a+rX "$BASE/releases/$SHA"
 chown -R root:root "$BASE/releases/$SHA"
 find "$BASE/releases/$SHA" -xdev ! -type l \( -perm -0020 -o -perm -0002 \) -print
 # 应无任何输出
@@ -86,6 +90,8 @@ find "$BASE/releases/$SHA" -xdev ! -type l \( -perm -0020 -o -perm -0002 \) -pri
 ---
 
 ## 阶段 C — 服务用户可读性自检（promote 前置条件，提前人工确认）
+
+> 若阶段 B 漏了 `chmod -R a+rX`，这里会表现为 `node --check` 报 `Cannot find module`，实际原因是目录不可穿越，而非文件缺失。
 
 ```bash
 SHA=eef3c39104370ba60f0e2109afedac3a505207f5
