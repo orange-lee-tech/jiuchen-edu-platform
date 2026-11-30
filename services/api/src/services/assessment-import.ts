@@ -6,7 +6,7 @@ import {
   type JsonModelProvider,
 } from './ai-provider.js'
 import {
-  createTencentMaterialDocumentExtractor,
+  createDocMindMaterialDocumentExtractor,
   type MaterialDocumentExtractor,
 } from './material-document-extractor.js'
 import { parseOssFileId, safePathSegment } from './oss-storage.js'
@@ -418,7 +418,7 @@ export interface AssessmentImportService {
 
 export function createAssessmentImportService(
   env: AppEnv,
-  extractor: MaterialDocumentExtractor = createTencentMaterialDocumentExtractor(env),
+  extractor: MaterialDocumentExtractor = createDocMindMaterialDocumentExtractor(env),
   textProvider: JsonModelProvider = createAssessmentAIProvider(env),
 ): AssessmentImportService {
 

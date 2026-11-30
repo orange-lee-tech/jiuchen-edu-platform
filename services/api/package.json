@@ -58,14 +58,15 @@
     "db:check:profile": "tsx src/db/check-profile-foundation.ts"
   },
   "dependencies": {
+    "@alicloud/docmind-api20220711": "^1.4.16",
     "@cloudbase/node-sdk": "^3.18.3",
+    "docx": "9.7.1",
     "dotenv": "^17.2.2",
     "drizzle-orm": "^0.45.3",
     "fastify": "^5.0.0",
     "mysql2": "^3.14.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
-    "zod": "^4.0.0",
-    "docx": "9.7.1"
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

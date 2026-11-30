@@ -2,15 +2,16 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFile } from 'node:fs/promises'
 
-test('Tencent document parser request does not send an open-ended PageRange guess', async () => {
+test('document parser submits a signed OSS URL with markdown output', async () => {
   const source = await readFile(new URL('./material-document-extractor.ts', import.meta.url), 'utf8')
-  assert.equal(source.includes("body.PageRange = '1-'"), false)
-  assert.match(source, /FileUrl:\s*fileUrl/)
-  assert.match(source, /FileType:\s*fileType/)
+  assert.match(source, /signOssGetUrl/)
+  assert.match(source, /outputFormat:\s*\['markdown'\]/)
+  assert.match(source, /createDocMindMaterialDocumentExtractor/)
 })
 
-test('Tencent document parser diagnostics retain provider RequestId for InternalError triage', async () => {
+test('document parser diagnostics keep the upstream error code for triage', async () => {
   const source = await readFile(new URL('./material-document-extractor.ts', import.meta.url), 'utf8')
-  assert.match(source, /raw\.Response\?\.RequestId/)
   assert.match(source, /material_document_parser_failed:/)
+  assert.match(source, /queryDocParserStatus/)
+  assert.equal(source.includes('ocr.tencentcloudapi.com'), false)
 })

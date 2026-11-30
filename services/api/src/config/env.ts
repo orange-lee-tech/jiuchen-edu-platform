@@ -75,6 +75,8 @@ const envSchema = z.object({
   OSS_ACCESS_KEY_ID: optionalNonEmptyString,
   OSS_ACCESS_KEY_SECRET: optionalNonEmptyString,
   OSS_PUBLIC_BASE_URL: optionalNonEmptyString,
+  DOCMIND_ENDPOINT: optionalNonEmptyString,
+  DOCMIND_TIMEOUT_MS: optionalPositiveInteger,
   CREDIT_ENFORCEMENT_ENABLED: optionalBoolean,
   CREDIT_FREE_GRANT_VERSION: optionalNonEmptyString,
   CREDIT_FREE_GRANT_AMOUNT: optionalPositiveInteger,

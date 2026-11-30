@@ -14,7 +14,9 @@
 >
 > **备份：** 2026-11-26 已用真实备份 `20261121-050720-63f7e5` 完成隔离 personal-workspace 演练；仅覆盖数据库组件，不代表七组件恢复验收。
 >
-> **存储迁移（阶段一，已完成代码级）：** 课表/评估材料上传由 CloudBase 存储切换为阿里云 OSS `jiuchen-edu-prod-files`（cn-hangzhou，私有，AES-256）。fileID 由 `cloud://` 改为 `oss://<bucket>/<key>`，新旧不兼容，体验版需重传。API 新增 `POST /me/uploads/policy` 下发 PostObject 直传签名；`/health/config` 增加 `ossConfigured`。真实桶探针已验证签名 GET、直传、内网下载、删除全链路。剩余：ECS `/etc/jiuchen-api/production.env` 补 `OSS_*` 五项、微信 uploadFile 域名已加、体验版重传。OCR 仍走腾讯云，阶段二再换 DocumentMind。
+> **存储迁移（阶段一，已完成代码级）：** 课表/评估材料上传由 CloudBase 存储切换为阿里云 OSS `jiuchen-edu-prod-files`（cn-hangzhou，私有，AES-256）。fileID 由 `cloud://` 改为 `oss://<bucket>/<key>`，新旧不兼容，体验版需重传。API 新增 `POST /me/uploads/policy` 下发 PostObject 直传签名；`/health/config` 增加 `ossConfigured`。真实桶探针已验证签名 GET、直传、内网下载、删除全链路。剩余：ECS `/etc/jiuchen-api/production.env` 补 `OSS_*` 五项、微信 uploadFile 域名已加、体验版重传。OCR 迁移见下一段。 ECS `OSS_*` 五项已在 `/etc/jiuchen-api/production.env` 配置完成；微信 uploadFile 域名已加。剩余：体验版重传。
+>
+> **OCR 迁移（阶段二，已完成代码级并真实验证）：** 评估材料识别由腾讯云 `MultimodalDocParse` 切换为阿里云文档智能「文档解析（大模型版）」异步三段式（Submit → 每 5s 查询状态 → 下载 Markdown），真实链路已验证（上传→解析→清理，约 15s）。`parser` 标识改为 `aliyun-docmind-doc-parser`；复用 `OSS_*` 凭证调用 `docmind-api`，无新增环境变量（可选 `DOCMIND_ENDPOINT` / `DOCMIND_TIMEOUT_MS`）。腾讯云 TC3 签名与 OCR 调用代码已删除。
 >
 > **生产边界：** 小程序体验版上传、提审与正式发布**未执行**；真机验收 PENDING。不得把 CI 绿、本机测试或 API 切流写成真机通过。
 

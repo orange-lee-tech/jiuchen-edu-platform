@@ -1,8 +1,4 @@
-import {
-  createHash,
-  createHmac,
-} from 'node:crypto'
-import { inflateRawSync } from 'node:zlib'
+import { createRequire } from 'node:module'
 import type { AppEnv } from '../config/env.js'
 import {
   deleteOssObject,
@@ -11,12 +7,12 @@ import {
   signOssGetUrl,
 } from './oss-storage.js'
 
-const TENCENT_OCR_HOST = 'ocr.tencentcloudapi.com'
-const TENCENT_OCR_SERVICE = 'ocr'
-const TENCENT_OCR_VERSION = '2018-11-19'
-const TENCENT_OCR_ACTION = 'MultimodalDocParse'
-const TENCENT_OCR_ENDPOINT = 'https://' + TENCENT_OCR_HOST
-const MAX_RESULT_ARCHIVE_BYTES = 6 * 1024 * 1024
+const require = createRequire(import.meta.url)
+
+const DEFAULT_ENDPOINT = 'docmind-api.cn-hangzhou.aliyuncs.com'
+const DEFAULT_TIMEOUT_MS = 180_000
+const POLL_INTERVAL_MS = 5_000
+const SOURCE_URL_TTL_SECONDS = 600
 
 export type MaterialDocumentKind = 'document' | 'image'
 
@@ -30,7 +26,7 @@ export type MaterialExtractRequest = {
 
 export type MaterialExtractResult = {
   text: string
-  parser: 'tencent-multimodal-doc-parse'
+  parser: 'aliyun-docmind-doc-parser'
   warnings: string[]
 }
 
@@ -40,406 +36,174 @@ export interface MaterialDocumentExtractor {
   cleanup(fileID: string): Promise<void>
 }
 
-function sha256Hex(value: string) {
-  return createHash('sha256').update(value).digest('hex')
+type DocMindStatusBody = {
+  code?: string
+  message?: string
+  data?: {
+    status?: string
+    processing?: number
+    outputFormatResult?: Array<{
+      outputType?: string
+      outputFileUrl?: string
+      pages?: Array<{ outputFileUrl?: string }>
+    }>
+  }
 }
 
-function hmac(
-  key: string | Buffer,
-  value: string,
-): Buffer {
-  return createHmac('sha256', key).update(value).digest()
+type DocMindSubmitBody = {
+  code?: string
+  message?: string
+  data?: { id?: string }
 }
 
-function utcDate(timestampSeconds: number) {
-  return new Date(timestampSeconds * 1000).toISOString().slice(0, 10)
+type DocMindClient = {
+  submitDocParserJob(request: unknown): Promise<{ body?: DocMindSubmitBody }>
+  queryDocParserStatus(request: unknown): Promise<{ body?: DocMindStatusBody }>
 }
 
-function tencentAuthorization(input: {
-  secretId: string
-  secretKey: string
-  payload: string
-  timestamp: number
-}) {
-  const algorithm = 'TC3-HMAC-SHA256'
-  const date = utcDate(input.timestamp)
-  const canonicalHeaders =
-    'content-type:application/json; charset=utf-8\n' +
-    'host:' + TENCENT_OCR_HOST + '\n'
-  const signedHeaders = 'content-type;host'
-  const canonicalRequest = [
-    'POST',
-    '/',
-    '',
-    canonicalHeaders,
-    signedHeaders,
-    sha256Hex(input.payload),
-  ].join('\n')
-  const credentialScope =
-    date + '/' + TENCENT_OCR_SERVICE + '/tc3_request'
-  const stringToSign = [
-    algorithm,
-    String(input.timestamp),
-    credentialScope,
-    sha256Hex(canonicalRequest),
-  ].join('\n')
-
-  const secretDate = hmac('TC3' + input.secretKey, date)
-  const secretService = hmac(secretDate, TENCENT_OCR_SERVICE)
-  const secretSigning = hmac(secretService, 'tc3_request')
-  const signature = createHmac('sha256', secretSigning)
-    .update(stringToSign)
-    .digest('hex')
-
-  return (
-    algorithm +
-    ' Credential=' +
-    input.secretId +
-    '/' +
-    credentialScope +
-    ', SignedHeaders=' +
-    signedHeaders +
-    ', Signature=' +
-    signature
-  )
+type DocMindModule = {
+  default: new (config: {
+    endpoint: string
+    accessKeyId: string
+    accessKeySecret: string
+    type: 'access_key'
+    regionId: string
+  }) => DocMindClient
+  SubmitDocParserJobRequest: new (body: Record<string, unknown>) => unknown
+  QueryDocParserStatusRequest: new (body: Record<string, unknown>) => unknown
 }
 
-async function fetchWithTimeout(
-  url: string,
-  init: RequestInit,
+function loadSdk(): DocMindModule {
+  // 官方 SDK 为 CommonJS 包，通过 createRequire 加载以获得完整命名导出。
+  return require('@alicloud/docmind-api20220711') as DocMindModule
+}
+
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+async function fetchMarkdown(url: string) {
+  const response = await fetch(url)
+  if (!response.ok) {
+    throw new Error(`material_document_parser_failed_result_${response.status}`)
+  }
+  return response.text()
+}
+
+async function pollForMarkdown(
+  client: DocMindClient,
+  module: DocMindModule,
+  id: string,
   timeoutMs: number,
 ) {
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), timeoutMs)
-  try {
-    return await fetch(url, {
-      ...init,
-      signal: controller.signal,
-    })
-  } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') {
-      throw new Error('material_document_parser_timeout')
-    }
-    throw error
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
-function tencentFileType(fileName: string) {
-  const lower = fileName.toLowerCase()
-  if (lower.endsWith('.pdf')) return 1
-  if (lower.endsWith('.doc') || lower.endsWith('.docx')) return 2
-  if (
-    lower.endsWith('.jpg') ||
-    lower.endsWith('.jpeg') ||
-    lower.endsWith('.png') ||
-    lower.endsWith('.webp')
-  ) {
-    return 7
-  }
-  return 0
-}
-
-type TencentOcrResponse = {
-  Response?: {
-    ResultUrl?: string
-    RequestId?: string
-    Error?: {
-      Code?: string
-      Message?: string
-    }
-  }
-}
-
-async function requestTencentDocumentParse(
-  env: AppEnv,
-  fileUrl: string,
-  fileName: string,
-) {
-  if (!env.TENCENTCLOUD_SECRETID || !env.TENCENTCLOUD_SECRETKEY) {
-    throw new Error('material_document_parser_not_configured')
-  }
-
-  const fileType = tencentFileType(fileName)
-  if (!fileType) {
-    throw new Error('material_document_type_not_supported')
-  }
-
-  const body: Record<string, unknown> = {
-    FileUrl: fileUrl,
-    FileType: fileType,
-    ResultType: 2,
-    EnableSubImg: false,
-    TaskType: 0,
-  }
-  const payload = JSON.stringify(body)
-  const timestamp = Math.floor(Date.now() / 1000)
-  const authorization = tencentAuthorization({
-    secretId: env.TENCENTCLOUD_SECRETID,
-    secretKey: env.TENCENTCLOUD_SECRETKEY,
-    payload,
-    timestamp,
-  })
-
-  const response = await fetchWithTimeout(
-    TENCENT_OCR_ENDPOINT,
-    {
-      method: 'POST',
-      headers: {
-        Authorization: authorization,
-        'Content-Type': 'application/json; charset=utf-8',
-        Host: TENCENT_OCR_HOST,
-        'X-TC-Action': TENCENT_OCR_ACTION,
-        'X-TC-Timestamp': String(timestamp),
-        'X-TC-Version': TENCENT_OCR_VERSION,
-      },
-      body: payload,
-    },
-    60_000,
-  )
-
-  const raw = (await response.json()) as TencentOcrResponse
-  const apiError = raw.Response?.Error
-  if (!response.ok || apiError) {
-    const code = apiError?.Code || 'http_' + String(response.status)
-    if (code === 'FailedOperation.UnOpenError') {
-      throw new Error('material_document_parser_not_enabled')
-    }
-    if (code === 'FailedOperation.DownLoadError') {
-      throw new Error('material_document_source_download_failed')
-    }
-    if (code === 'LimitExceeded.TooLargeFileError') {
-      throw new Error('material_document_file_too_large')
-    }
-    if (
-      code === 'ResourceUnavailable.InArrears' ||
-      code === 'ResourceUnavailable.ResourcePackageRunOut' ||
-      code === 'ResourcesSoldOut.ChargeStatusException'
-    ) {
-      throw new Error('material_document_parser_billing_unavailable')
-    }
-    if (
-      code.startsWith('AuthFailure.') ||
-      code === 'UnauthorizedOperation'
-    ) {
-      throw new Error('material_document_parser_permission_denied')
-    }
-    const requestId = raw.Response?.RequestId || 'unknown'
-    throw new Error(
-      'material_document_parser_failed:' + code + ':request=' + requestId,
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    await sleep(POLL_INTERVAL_MS)
+    const response = await client.queryDocParserStatus(
+      new module.QueryDocParserStatusRequest({ id }),
     )
-  }
-
-  const resultUrl = raw.Response?.ResultUrl
-  if (!resultUrl) {
-    throw new Error('material_document_result_missing')
-  }
-  return resultUrl
-}
-
-function findEndOfCentralDirectory(buffer: Buffer) {
-  const signature = 0x06054b50
-  const start = Math.max(0, buffer.length - 65_557)
-  for (let offset = buffer.length - 22; offset >= start; offset -= 1) {
-    if (buffer.readUInt32LE(offset) === signature) return offset
-  }
-  throw new Error('material_document_result_invalid')
-}
-
-function readZipTextEntry(buffer: Buffer) {
-  const eocd = findEndOfCentralDirectory(buffer)
-  const entryCount = buffer.readUInt16LE(eocd + 10)
-  let offset = buffer.readUInt32LE(eocd + 16)
-  let markdown: Buffer | null = null
-  let json: Buffer | null = null
-
-  for (let index = 0; index < entryCount; index += 1) {
-    if (buffer.readUInt32LE(offset) !== 0x02014b50) {
-      throw new Error('material_document_result_invalid')
-    }
-
-    const compressionMethod = buffer.readUInt16LE(offset + 10)
-    const compressedSize = buffer.readUInt32LE(offset + 20)
-    const uncompressedSize = buffer.readUInt32LE(offset + 24)
-    const fileNameLength = buffer.readUInt16LE(offset + 28)
-    const extraLength = buffer.readUInt16LE(offset + 30)
-    const commentLength = buffer.readUInt16LE(offset + 32)
-    const localHeaderOffset = buffer.readUInt32LE(offset + 42)
-    const name = buffer
-      .subarray(offset + 46, offset + 46 + fileNameLength)
-      .toString('utf8')
-
-    const wanted =
-      !name.endsWith('/') &&
-      (name.toLowerCase().endsWith('.md') ||
-        name.toLowerCase().endsWith('.json'))
-
-    if (wanted) {
-      if (uncompressedSize > 3 * 1024 * 1024) {
-        throw new Error('material_document_result_too_large')
-      }
-      if (buffer.readUInt32LE(localHeaderOffset) !== 0x04034b50) {
-        throw new Error('material_document_result_invalid')
-      }
-      const localNameLength = buffer.readUInt16LE(localHeaderOffset + 26)
-      const localExtraLength = buffer.readUInt16LE(localHeaderOffset + 28)
-      const dataOffset =
-        localHeaderOffset + 30 + localNameLength + localExtraLength
-      const compressed = buffer.subarray(
-        dataOffset,
-        dataOffset + compressedSize,
+    const body = response.body
+    const data = body?.data
+    if (body?.code && body.code !== '200') {
+      throw new Error(
+        `material_document_parser_failed:${body.code}:${body.message ?? ''}`,
       )
-      const value =
-        compressionMethod === 0
-          ? Buffer.from(compressed)
-          : compressionMethod === 8
-            ? inflateRawSync(compressed)
-            : null
-
-      if (!value) {
-        throw new Error('material_document_result_compression_unsupported')
-      }
-
-      if (name.toLowerCase().endsWith('.md') && !markdown) {
-        markdown = value
-      } else if (name.toLowerCase().endsWith('.json') && !json) {
-        json = value
-      }
     }
+    if (!data) continue
+    if (data.status === 'failed') {
+      throw new Error('material_document_parser_failed:job_failed')
+    }
+    if (data.status !== 'success') continue
 
-    offset += 46 + fileNameLength + extraLength + commentLength
-  }
-
-  const selected = markdown ?? json
-  if (!selected) {
-    throw new Error('material_document_result_text_missing')
-  }
-
-  const text = selected.toString('utf8').trim()
-  if (!text) {
-    throw new Error('material_document_result_text_empty')
-  }
-  return text
-}
-
-async function downloadResultText(resultUrl: string) {
-  const response = await fetchWithTimeout(
-    resultUrl,
-    { method: 'GET' },
-    30_000,
-  )
-  if (!response.ok) {
-    throw new Error('material_document_result_download_failed')
-  }
-
-  const contentLength = Number(response.headers.get('content-length') || 0)
-  if (
-    Number.isFinite(contentLength) &&
-    contentLength > MAX_RESULT_ARCHIVE_BYTES
-  ) {
-    throw new Error('material_document_result_too_large')
-  }
-
-  const buffer = Buffer.from(await response.arrayBuffer())
-  if (buffer.byteLength > MAX_RESULT_ARCHIVE_BYTES) {
-    throw new Error('material_document_result_too_large')
-  }
-
-  return readZipTextEntry(buffer)
-}
-
-async function assertRemoteSizeWithinLimit(
-  fileUrl: string,
-  maxBytes?: number,
-) {
-  if (!maxBytes) return
-
-  try {
-    const response = await fetchWithTimeout(
-      fileUrl,
-      { method: 'HEAD' },
-      5_000,
+    const markdown = data.outputFormatResult?.find(
+      (item) => item.outputType === 'markdown',
     )
-    if (!response.ok) return
-    const contentLength = Number(response.headers.get('content-length') || 0)
-    if (
-      Number.isFinite(contentLength) &&
-      contentLength > 0 &&
-      contentLength > maxBytes
-    ) {
-      throw new Error('material_document_file_too_large')
-    }
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message === 'material_document_file_too_large'
-    ) {
-      throw error
-    }
-    // Some private CDN links do not support HEAD. In that case the provider
-    // still enforces its own file limits without loading the source into ECS.
+    if (markdown?.outputFileUrl) return fetchMarkdown(markdown.outputFileUrl)
+    const pageUrl = markdown?.pages?.find((page) => page.outputFileUrl)
+      ?.outputFileUrl
+    if (pageUrl) return fetchMarkdown(pageUrl)
+    throw new Error('material_document_parser_failed:markdown_missing')
   }
+  throw new Error('material_document_parser_failed:timeout')
 }
 
-async function temporaryFileUrl(
-  env: AppEnv,
-  fileID: string,
-) {
-  const config = readOssConfig(env)
-  if (!config) throw new Error('material_document_parser_not_configured')
-  const parsed = parseOssFileId(fileID)
-  if (!parsed || parsed.bucket !== config.bucket) {
-    throw new Error('material_document_temp_url_failed')
-  }
-  return signOssGetUrl(config, parsed.key, 600)
-}
-
-export function createTencentMaterialDocumentExtractor(
+export function createDocMindMaterialDocumentExtractor(
   env: AppEnv,
 ): MaterialDocumentExtractor {
-  const configured = Boolean(
-    readOssConfig(env) &&
-      env.TENCENTCLOUD_SECRETID &&
-      env.TENCENTCLOUD_SECRETKEY,
-  )
+  const ossConfig = readOssConfig(env)
+  const configured = Boolean(ossConfig)
 
   return {
     configured,
 
     async extract(input) {
-      if (!configured) {
+      if (!ossConfig) {
         throw new Error('material_document_parser_not_configured')
       }
+      const parsed = parseOssFileId(input.fileID)
+      if (!parsed || parsed.bucket !== ossConfig.bucket) {
+        throw new Error('material_document_temp_url_failed')
+      }
 
-      const fileUrl = await temporaryFileUrl(env, input.fileID)
-      await assertRemoteSizeWithinLimit(fileUrl, input.maxBytes)
-      const resultUrl = await requestTencentDocumentParse(
-        env,
-        fileUrl,
-        input.fileName,
+      const module = loadSdk()
+      const client = new module.default({
+        endpoint: env.DOCMIND_ENDPOINT ?? DEFAULT_ENDPOINT,
+        accessKeyId: ossConfig.accessKeyId,
+        accessKeySecret: ossConfig.accessKeySecret,
+        type: 'access_key',
+        regionId: ossConfig.region,
+      })
+
+      const fileUrl = signOssGetUrl(
+        ossConfig,
+        parsed.key,
+        SOURCE_URL_TTL_SECONDS,
       )
-      const text = await downloadResultText(resultUrl)
+      const submitted = await client.submitDocParserJob(
+        new module.SubmitDocParserJobRequest({
+          fileUrl,
+          fileName: input.fileName,
+          outputFormat: ['markdown'],
+          ...(input.maxPages ? { pageIndex: `1-${input.maxPages}` } : {}),
+        }),
+      )
+      const body = submitted.body
+      const id = body?.data?.id
+      if (!id) {
+        throw new Error(
+          `material_document_parser_failed:${body?.code ?? 'unknown'}:${body?.message ?? ''}`,
+        )
+      }
+
+      const text = await pollForMarkdown(
+        client,
+        module,
+        id,
+        env.DOCMIND_TIMEOUT_MS ?? DEFAULT_TIMEOUT_MS,
+      )
+      if (!text.trim()) {
+        throw new Error('material_document_parser_failed:empty_result')
+      }
+
       const warnings =
         input.kind === 'document'
           ? [
-              '当前由腾讯云按完整文档解析；建议上传精简材料，并在预填后人工确认关键字段。',
+              '当前由阿里云文档解析（大模型版）按完整文档识别；建议上传精简材料，并在预填后人工确认关键字段。',
             ]
-          : ['图片文字由腾讯云文档解析识别；请在预填后人工确认关键字段。']
+          : ['图片文字由阿里云文档解析（大模型版）识别；请在预填后人工确认关键字段。']
 
       return {
         text,
-        parser: 'tencent-multimodal-doc-parse',
+        parser: 'aliyun-docmind-doc-parser',
         warnings,
       }
     },
 
     async cleanup(fileID) {
-      const config = readOssConfig(env)
+      if (!ossConfig) return
       const parsed = parseOssFileId(fileID)
-      if (!config || !parsed || parsed.bucket !== config.bucket) return
+      if (!parsed || parsed.bucket !== ossConfig.bucket) return
       try {
-        await deleteOssObject(config, parsed.key)
+        await deleteOssObject(ossConfig, parsed.key)
       } catch {
         throw new Error('material_document_source_cleanup_failed')
       }

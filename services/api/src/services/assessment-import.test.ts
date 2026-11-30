@@ -54,7 +54,7 @@ function extractor(text = '简历正文'): MaterialDocumentExtractor {
     async extract() {
       return {
         text,
-        parser: 'tencent-multimodal-doc-parse',
+        parser: 'aliyun-docmind-doc-parser',
         warnings: ['请人工确认关键字段。'],
       }
     },
@@ -163,7 +163,7 @@ test('assessment material import rejects non-owned files before extraction', asy
       extracted = true
       return {
         text: 'should not run',
-        parser: 'tencent-multimodal-doc-parse',
+        parser: 'aliyun-docmind-doc-parser',
         warnings: [],
       }
     },
