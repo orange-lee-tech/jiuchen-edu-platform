@@ -1,8 +1,10 @@
-# CURRENT — 九辰教育当前工程状态（2026-11-30）
+# CURRENT — 九辰教育当前工程状态（2026-12-17）
 
 > **当前唯一状态入口。** 2026-11-26 及之前的证据见 [API 发布准备与备份演练状态](STATUS-2026-11-26-api-release-preparation.md)。
 >
 > **生产 API（2026-11-30 更新）：** 已通过 `jiuchen-promote` 切到 `eef3c39104370ba60f0e2109afedac3a505207f5`，`previous=67815dd6dbe825faa4f736fad7a964229e676900`。本次为存储与 OCR 迁移，**无 DDL**。切后 `jiuchen-api.service` active，内网 `172.25.80.203:3100` 的 `/health/live`、`/health`、`/health/config` 均 200，`ossConfigured=true`、`assessmentMaterialImportConfigured=true`，日志零错误。发布清单见 [RUNBOOK-2026-11-30](RUNBOOK-2026-11-30-oss-docmind-release.md)。回调点：目录权限必须 755/644（root shell umask 0027 会解出 750，导致服务用户读不到）。真机验收 PENDING。
+>
+> **2026-12-17 现场更新：** 课表导入曾报 `403 InvalidAccessKeyId`，根因为交互式粘贴把命令文本混入 `/etc/jiuchen-api/production.env` 的 `OSS_ACCESS_KEY_ID`（长度 44）；已改为 24 位 `LTAI...`（Secret 保持 30 位未变），备份 `production.env.bak-*`，重启后服务 active、`/health` 200，**用户确认课表导入成功**。真机验收版本改为体验版 0.0.21。本机 5 个小程序改动（课表页「修改」入口、手动填课表自动弹课程表单、上传失败带状态码与响应片段）已 typecheck 通过、未提交，待真机验证后提交。`services/api/.env.example`、`src/config/env.ts` 在 `git status` 显示 M 但 diff 为空，系 CRLF 归一化差异，内容无变更。
 >
 > **GitHub：** `orange-lee-tech/jiuchen-edu-platform`；`main` 已快进推送到 `67815dd6dbe825faa4f736fad7a964229e676900`（2026-11-27，零冲突）。旧分支 `codex/ux-consolidation-20261116`（tip `a1c7f4f`）已三重备份：分支 `backup/codex-ux-consolidation-20261116-20261127`、tag `archive/2026-11-27/codex-ux-consolidation-20261116`、bundle `_backups/codex-ux-consolidation-20261116-a1c7f4f.bundle`。
 >
@@ -24,9 +26,10 @@
 
 ## 当前唯一下一步
 
-1. ECS `/etc/jiuchen-api/production.env` 补 `OSS_REGION/OSS_BUCKET/OSS_ACCESS_KEY_ID/OSS_ACCESS_KEY_SECRET/OSS_PUBLIC_BASE_URL`，随后随下一次发布生效。
-2. 微信开发者工具上传体验版 0.0.20（`apps/miniprogram`），扫码完成真机验收：四 Tab 导航、AI 评估、原生分享（必须体验版，开发版预览禁用转发）、周课表修复、个人工作台（账号/正式学员规划合并、解绑快照）、课程事实/成长档案权限边界，以及**课表导入与评估材料导入（本轮存储迁移重点）**。
-3. 真机验收通过后，再单独安排备份演练；已知残余风险是 `invalid_schema`（模型偶发输出不合规），复现时用 `npm run assessment:smoke:live` 取证。
+1. 微信开发者工具上传体验版 0.0.21（`apps/miniprogram`，需含本机 5 个未提交小程序改动），扫码完成真机验收：课表导入（OSS PostObject）、评估材料导入（DocMind）、分享封面、四 Tab 导航、AI 评估、原生分享（必须体验版）、周课表「修改」入口与手动填课表自动弹表单、个人工作台、课程事实/成长档案权限边界。
+2. 真机验收通过后：提交本机 5 个未提交文件（并移除仅 CRLF 归一化造成的两个 env 文件 M 状态）；再安排阶段四腾讯云清理（删 CloudRun `jiuchen-api`、CynosDB `ins-luaoqqpj`、静态托管、移除 `@cloudbase/node-sdk` 与 `wx.cloud.init`、清理 `CLOUDBASE_*`/`TENCENTCLOUD_*` 变量）。
+3. 跑顺后执行 AK 轮换与 RAM 拆分（MCP 只读 vs ECS API，清理 23 条无关只读策略）；确认 `files.jiuchenedu.com` 证书与 Let's Encrypt 自动续期（2026-12-31 到期）。
+4. 真机验收通过后再单独安排备份演练；已知残余风险是 `invalid_schema`（模型偶发输出不合规），复现时用 `npm run assessment:smoke:live` 取证。
 
 ---
 
