@@ -1,8 +1,10 @@
-# CURRENT — 九辰教育当前工程状态（2026-12-17）
+# CURRENT — 九辰教育当前工程状态（2026-12-21）
 
 > **当前唯一状态入口。** 2026-11-26 及之前的证据见 [API 发布准备与备份演练状态](STATUS-2026-11-26-api-release-preparation.md)。
 >
-> **生产 API（2026-11-30 更新）：** 已通过 `jiuchen-promote` 切到 `eef3c39104370ba60f0e2109afedac3a505207f5`，`previous=67815dd6dbe825faa4f736fad7a964229e676900`。本次为存储与 OCR 迁移，**无 DDL**。切后 `jiuchen-api.service` active，内网 `172.25.80.203:3100` 的 `/health/live`、`/health`、`/health/config` 均 200，`ossConfigured=true`、`assessmentMaterialImportConfigured=true`，日志零错误。发布清单见 [RUNBOOK-2026-11-30](RUNBOOK-2026-11-30-oss-docmind-release.md)。回调点：目录权限必须 755/644（root shell umask 0027 会解出 750，导致服务用户读不到）。真机验收 PENDING。
+> **生产 API（2026-11-30 更新）：** 已通过 `jiuchen-promote` 切到 `eef3c39104370ba60f0e2109afedac3a505207f5`，`previous=67815dd6dbe825faa4f736fad7a964229e676900`。本次为存储与 OCR 迁移，**无 DDL**。切后 `jiuchen-api.service` active，内网 `172.25.80.203:3100` 的 `/health/live`、`/health`、`/health/config` 均 200，`ossConfigured=true`、`assessmentMaterialImportConfigured=true`，日志零错误。发布清单见 [RUNBOOK-2026-11-30](RUNBOOK-2026-11-30-oss-docmind-release.md)。回调点：目录权限必须 755/644（root shell umask 0027 会解出 750，导致服务用户读不到）。真机验收 2026-12-21 通过（用户确认）。
+>
+> **2026-12-21 更新：** 用户确认体验版 0.0.21 真机验收通过。已提交推送 `a298b19`（课表「修改」入口、手动课表自动弹表单、上传失败详情；并修复未登录访客自动弹表单时触发成绩事实读取导致回归的问题）与 `9fad76d`（阶段四代码侧清理：移除 `@cloudbase/node-sdk` 及 914 行锁文件、`wx.cloud.init`、`cloudrun` 传输分支、`CLOUDBASE_*`/`TENCENTCLOUD_*` 环境变量定义与 `/health/config` 两个 cloudbase 字段）。验证：API typecheck/372 测试/build 全过，小程序 typecheck + 127 测试 + report-export 20 测试全过。**清理代码尚未部署到 ECS**，生产仍运行 `eef3c39`。阿里云 MCP 经 stdio 代理实测可用（15 个工具，`CallCLI` 查 ECS `DescribeInstances` 成功），但未出现在 Trae 会话工具列表（需重载 Trae MCP 或使用临时桥接脚本）；RAM 用户无 `cas:ListUserCertificateOrder`、无 `ecs:RunCommand`，ECS 内操作仍需 SSH。证书实测：`api.jiuchenedu.com` Let's Encrypt 有效至 2027-03-01（约 70 天）；`files.jiuchenedu.com` 已 CNAME 到 OSS，但 HTTPS 返回 OSS 默认通配证书（主机名不匹配，未绑定自定义证书）；`OSS_PUBLIC_BASE_URL` 为空故当前未使用该域名。
 >
 > **2026-12-17 现场更新：** 课表导入曾报 `403 InvalidAccessKeyId`，根因为交互式粘贴把命令文本混入 `/etc/jiuchen-api/production.env` 的 `OSS_ACCESS_KEY_ID`（长度 44）；已改为 24 位 `LTAI...`（Secret 保持 30 位未变），备份 `production.env.bak-*`，重启后服务 active、`/health` 200，**用户确认课表导入成功**。真机验收版本改为体验版 0.0.21。本机 5 个小程序改动（课表页「修改」入口、手动填课表自动弹课程表单、上传失败带状态码与响应片段）已 typecheck 通过、未提交，待真机验证后提交。`services/api/.env.example`、`src/config/env.ts` 在 `git status` 显示 M 但 diff 为空，系 CRLF 归一化差异，内容无变更。
 >
@@ -22,14 +24,14 @@
 >
 > **OCR 迁移（阶段二，已完成代码级并真实验证）：** 评估材料识别由腾讯云 `MultimodalDocParse` 切换为阿里云文档智能「文档解析（大模型版）」异步三段式（Submit → 每 5s 查询状态 → 下载 Markdown），真实链路已验证（上传→解析→清理，约 15s）。`parser` 标识改为 `aliyun-docmind-doc-parser`；复用 `OSS_*` 凭证调用 `docmind-api`，无新增环境变量（可选 `DOCMIND_ENDPOINT` / `DOCMIND_TIMEOUT_MS`）。腾讯云 TC3 签名与 OCR 调用代码已删除。
 >
-> **生产边界：** 小程序体验版上传、提审与正式发布**未执行**；真机验收 PENDING。不得把 CI 绿、本机测试或 API 切流写成真机通过。
+> **生产边界：** 体验版 0.0.21 真机验收 2026-12-21 已通过；提审与正式发布**未执行**。不得把 CI 绿、本机测试或 API 切流写成真机通过。
 
 ## 当前唯一下一步
 
-1. 微信开发者工具上传体验版 0.0.21（`apps/miniprogram`，需含本机 5 个未提交小程序改动），扫码完成真机验收：课表导入（OSS PostObject）、评估材料导入（DocMind）、分享封面、四 Tab 导航、AI 评估、原生分享（必须体验版）、周课表「修改」入口与手动填课表自动弹表单、个人工作台、课程事实/成长档案权限边界。
-2. 真机验收通过后：提交本机 5 个未提交文件（并移除仅 CRLF 归一化造成的两个 env 文件 M 状态）；再安排阶段四腾讯云清理（删 CloudRun `jiuchen-api`、CynosDB `ins-luaoqqpj`、静态托管、移除 `@cloudbase/node-sdk` 与 `wx.cloud.init`、清理 `CLOUDBASE_*`/`TENCENTCLOUD_*` 变量）。
-3. 跑顺后执行 AK 轮换与 RAM 拆分（MCP 只读 vs ECS API，清理 23 条无关只读策略）；确认 `files.jiuchenedu.com` 证书与 Let's Encrypt 自动续期（2026-12-31 到期）。
-4. 真机验收通过后再单独安排备份演练；已知残余风险是 `invalid_schema`（模型偶发输出不合规），复现时用 `npm run assessment:smoke:live` 取证。
+1. 部署 `9fad76d` 到 ECS（需 SSH/root：按发布流程构建新 release，ECS 上重新 `npm ci` 以移除 `@cloudbase/node-sdk`，维持 755/644 权限基线，切流后确认 `/health/config` 200 且无 cloudbase 字段）；随后清理 `/etc/jiuchen-api/production.env` 中 `CLOUDBASE_*`/`TENCENTCLOUD_*`（旧值留备份）。
+2. 上述部署验证通过后，经用户明确确认再删除腾讯云资源：CloudRun `jiuchen-api`、CynosDB `ins-luaoqqpj`、静态托管。
+3. AK 轮换与 RAM 拆分（MCP 只读 vs ECS API，清理 23 条无关只读策略）；`files.jiuchenedu.com` 证书二选一：保持不启用自定义域名（当前 `OSS_PUBLIC_BASE_URL` 为空）/ 上传覆盖该域名的证书到阿里云 SSL 并绑定 OSS 自定义域名；`api.jiuchenedu.com` 证书 2027-03-01 到期，确认自动续期。
+4. ECS 只读「眼睛」方案落地；备份演练；已知残余风险 `invalid_schema`（模型偶发输出不合规），复现时用 `npm run assessment:smoke:live` 取证。
 
 ---
 
