@@ -604,6 +604,9 @@ Page({
   onCurrentWeekSchedule() {
     this.setData({ weekExpanded: !this.data.weekExpanded })
   },
+  onEditSchedule() {
+    openPage('/pages/schedule-import/schedule-import?view=manage')
+  },
   onTeachingWeekChange(event: WechatMiniprogram.BaseEvent) {
     const week = Number(event.currentTarget.dataset.week)
     if (!Number.isInteger(week) || week < 1 || week > this.data.weekOptions.length) return

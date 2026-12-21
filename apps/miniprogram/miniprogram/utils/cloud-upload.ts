@@ -36,7 +36,8 @@ function uploadToOss(
           resolve()
           return
         }
-        reject(new Error('文件上传失败'))
+        const detail = String(result.data ?? '').replace(/\s+/g, ' ').slice(0, 120)
+        reject(new Error(`文件上传失败(${result.statusCode})${detail ? '：' + detail : ''}`))
       },
       fail(error) {
         reject(new Error(error.errMsg || '文件上传失败'))

@@ -173,7 +173,7 @@
     </view>
     <view class="week-card surface">
       <view class="week-card-head" bindtap="onCurrentWeekSchedule" aria-role="button">
-        <view class="week-card-heading"><text class="section-title">本周课表</text><text class="stage-desc">{{weekLabel || '课表按档案当前阶段显示'}}</text></view>
+        <view class="week-card-heading"><view class="week-title-line"><text class="section-title">本周课表</text><text class="week-edit" catchtap="onEditSchedule">修改</text></view><text class="stage-desc">{{weekLabel || '课表按档案当前阶段显示'}}</text></view>
         <text class="week-toggle">{{weekExpanded ? '收起 ⌃' : '查看完整课表 ﹀'}}</text>
       </view>
       <scroll-view class="teaching-week-rail" scroll-x enhanced show-scrollbar="{{false}}" scroll-into-view="{{weekScrollTarget}}">

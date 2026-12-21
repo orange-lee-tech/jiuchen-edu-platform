@@ -275,6 +275,8 @@ button::after { border:0; }
 .planning-card .stage-desc{display:block;margin:0 0 15rpx;color:#647987;font-size:21rpx;line-height:1.5;}
 .week-card-head{display:flex;align-items:center;justify-content:space-between;gap:16rpx;min-height:58rpx;}
 .week-card-heading{min-width:0;display:flex;flex-direction:column;gap:5rpx;}
+.week-title-line{display:flex;align-items:center;gap:12rpx;}
+.week-edit{padding:4rpx 16rpx;border-radius:999rpx;background:#eef4fb;color:#2f6fb3;font-size:21rpx;line-height:1.5;}
 .week-card-heading .stage-desc{color:#647987;font-size:20rpx;line-height:1.4;}
 .week-toggle{flex:none;color:#236383;font-size:21rpx;font-weight:750;}
 .teaching-week-rail{width:100%;margin-top:13rpx;white-space:nowrap;}

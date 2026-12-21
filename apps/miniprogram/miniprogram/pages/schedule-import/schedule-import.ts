@@ -338,6 +338,8 @@ Page({
       this.setData({ schedule, importId: '', fileName: '手动课表（未保存）',
         viewMode: 'manage', stageChoiceLabel: TERM_OPTIONS.find(item => item.code === this.data.stageChoice)?.label || '' })
       this.refreshVisibleCourses()
+      // 手动模式直接弹出课程表单，避免用户以为按钮无效。
+      this.onAddCourse()
       return
     }
     if (!getSavedAuthResult()) {
@@ -632,7 +634,8 @@ Page({
       courseSaveError: '',
     })
     this.setEditorFact()
-    if (this.data.schedule.stageCode && this.data.factStageCode !== this.data.schedule.stageCode) void this.loadFacts(this.data.schedule.stageCode)
+    // 未登录访客只在本地编辑，不读取成绩事实，保持“登录前不发起课表写入/读取”的约定。
+    if (getSavedAuthResult() && this.data.schedule.stageCode && this.data.factStageCode !== this.data.schedule.stageCode) void this.loadFacts(this.data.schedule.stageCode)
   },
 
   onEditCourse(event: WechatMiniprogram.BaseEvent) {
