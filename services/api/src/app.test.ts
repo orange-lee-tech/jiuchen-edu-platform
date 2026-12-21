@@ -80,8 +80,6 @@ test('GET /health/config exposes only configuration presence', async () => {
       wechatAppIdConfigured: false,
       wechatAppSecretConfigured: false,
       officialAccountConfigured: false,
-      cloudbaseCamConfigured: false,
-      cloudbaseExternalConfigured: false,
       ossConfigured: false,
       assessmentAiConfigured: false,
       assessmentBackgroundExecution: false,

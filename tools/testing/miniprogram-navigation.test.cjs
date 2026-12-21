@@ -19,16 +19,14 @@ const settle = () => new Promise((resolve) => setImmediate(resolve))
 function harness() {
   const storage = new Map(), requests = [], navigations = [], tabs = [], modals = [], sheets = []
   const cache = new Map()
-  const runtimeConfig = { apiTransport: 'http', apiBaseUrl: 'https://test.invalid', cloudEnvId: 'test-env' }
+  const runtimeConfig = { apiTransport: 'http', apiBaseUrl: 'https://test.invalid' }
   let pages = [], pageDefinition, componentDefinition, appDefinition
-  let cloudInitialized = false
   const wx = {
     getStorageSync: (key) => storage.get(key), setStorageSync: (key, value) => storage.set(key, value), removeStorageSync: (key) => storage.delete(key),
     getStorage:o=>storage.has(o.key)?o.success({data:storage.get(o.key)}):o.fail?.(),
     setStorage:o=>{storage.set(o.key,o.data);o.complete?.()},
     removeStorage:o=>{storage.delete(o.key);o.complete?.()},
     request: (options) => requests.push(options),
-    cloud: { init() { cloudInitialized = true }, callContainer(options) { assert.ok(cloudInitialized, 'CloudBase must initialize before its first request'); requests.push(options) } },
     setTabBarItem: (options) => tabs.push(options), setNavigationBarTitle() {}, showToast() {},
     showModal(options) { modals.push(options) }, showActionSheet(options) { sheets.push(options) }, setClipboardData() {},
     switchTab: (options) => navigations.push({ api: 'switchTab', ...options }),
@@ -751,13 +749,23 @@ test('late successful private response is discarded after an account switch', as
   assert.equal(h.auth.getSavedAuthResult().user.id, secondId)
 })
 
-test('CloudBase initialization remains before debug transport auth validation', async () => {
-  const h = harness(); h.runtimeConfig.apiTransport = 'cloudrun'
-  h.auth.saveAuthResult(authFixture())
-  h.app().onLaunch()
-  assert.equal(h.requests[0].path, '/auth/me')
-  h.respond(0, { ok: true, user: authFixture().user, businessIdentity: null }); await settle()
-  assert.equal(h.auth.getSavedAuthResult().user.role, 'student')
+test('miniprogram sources contain no retired CloudBase or CloudRun transport code', () => {
+  const files = []
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) walk(full)
+      else if (entry.name.endsWith('.ts')) files.push(full)
+    }
+  }
+  walk(root)
+  assert.ok(files.length > 0)
+  for (const file of files) {
+    const source = fs.readFileSync(file, 'utf8')
+    assert.equal(source.includes('wx.cloud'), false, `${path.relative(root, file)} still references wx.cloud`)
+    assert.equal(source.includes('callContainer'), false, `${path.relative(root, file)} still references callContainer`)
+    assert.equal(/cloudrun/i.test(source), false, `${path.relative(root, file)} still references cloudrun`)
+  }
 })
 
 test('professional slots expose existing matching actions and no staff admin destination', () => {

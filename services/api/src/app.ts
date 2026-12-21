@@ -80,14 +80,6 @@ export function buildApp(env: AppEnv) {
   const virtualRecovery = database.configured && virtualConfig
     ? createVirtualPaymentRecovery({ database, env, config: virtualConfig, logger: app.log })
     : null
-  const cloudbaseCamConfigured = Boolean(
-    env.TENCENTCLOUD_SECRETID && env.TENCENTCLOUD_SECRETKEY,
-  )
-  const cloudbaseExternalConfigured = Boolean(
-    env.CLOUDBASE_ENV_ID &&
-      (env.CLOUDBASE_APIKEY || cloudbaseCamConfigured),
-  )
-
   app.get('/health/live', async () => ({
     ok: true,
     service: 'jiuchen-api',
@@ -108,8 +100,6 @@ export function buildApp(env: AppEnv) {
       wechatAppIdConfigured: Boolean(env.WECHAT_APP_ID),
       wechatAppSecretConfigured: Boolean(env.WECHAT_APP_SECRET),
       officialAccountConfigured: Boolean(env.WECHAT_OA_APP_ID && env.WECHAT_OA_APP_SECRET),
-      cloudbaseCamConfigured,
-      cloudbaseExternalConfigured,
       ossConfigured: isOssConfigured(env),
       assessmentAiConfigured: assessmentRuntime.provider.isConfigured(),
       assessmentBackgroundExecution: database.configured,

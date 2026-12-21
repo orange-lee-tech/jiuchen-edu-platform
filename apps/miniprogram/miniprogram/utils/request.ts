@@ -307,43 +307,6 @@ export function request<T>(
   const bearer=scoped?view.readToken:sessionToken
   const viewHeader=scoped?{'X-Jiuchen-Read-Only-Target':`${view.kind}:${view.id}`}:{ }
 
-  if (runtimeConfig.apiTransport === 'cloudrun') {
-    return new Promise((resolve, reject) => {
-      wx.cloud.callContainer({
-        config: {
-          env: runtimeConfig.cloudEnvId,
-        },
-        path,
-        method,
-        header: {
-          'X-WX-SERVICE': runtimeConfig.cloudServiceName,
-          ...viewHeader,
-          ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
-        },
-        data,
-        success(response) {
-          if(scoped&&version!==readOnlyVersion()){reject(new ApiRequestError(409,'session_changed'));return}
-          if (sessionToken && sessionToken !== getApiSessionToken()) {
-            reject(new ApiRequestError(409, 'session_changed'))
-            return
-          }
-          if (response.statusCode >= 200 && response.statusCode < 300) {
-            resolve(response.data as T)
-            return
-          }
-
-          if(response.statusCode===401&&scoped)clearReadOnlyContext()
-          else if (response.statusCode === 401 && sessionToken) clearApiSessionToken(sessionToken)
-          if(scoped&&response.statusCode===403&&/^read_only_(target|invalid)/.test(String(asErrorRecord(response.data).code||asErrorRecord(response.data).error||'')))clearReadOnlyContext()
-          reject(responseError(response.statusCode, response.data))
-        },
-        fail(error) {
-          reject(new ApiRequestError(0, 'network_unavailable', error.errMsg || ''))
-        },
-      })
-    })
-  }
-
   return new Promise((resolve, reject) => {
     wx.request({
       url: `${runtimeConfig.apiBaseUrl}${path}`,

@@ -4,12 +4,6 @@ import { clearApiSessionToken, getApiSessionToken } from './session'
 export type ResumeDocumentTarget = 'general' | 'technical' | 'academic'
 
 function requestResumeBuffer(target: ResumeDocumentTarget): Promise<ArrayBuffer> {
-  if (runtimeConfig.apiTransport === 'cloudrun') {
-    return Promise.reject(
-      new Error('CloudRun 调试传输暂不支持文档下载，请使用 ECS 测试链路'),
-    )
-  }
-
   const sessionToken = getApiSessionToken()
   if (!sessionToken) {
     return Promise.reject(new Error('登录已失效，请重新登录'))
